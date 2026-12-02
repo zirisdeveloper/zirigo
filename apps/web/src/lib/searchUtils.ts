@@ -8,6 +8,14 @@ const COUNTRY_ALIASES: Record<string, string[]> = {
   italie: ["italy", "italie", "إيطاليا"],
   algeria: ["algeria", "algerie", "algérie", "الجزائر"],
   algerie: ["algeria", "algerie", "algérie", "الجزائر"],
+  spain: ["spain", "espagne", "españa", "إسبانيا"],
+  espagne: ["spain", "espagne", "españa", "إسبانيا"],
+  switzerland: ["switzerland", "suisse", "schweiz", "سويسرا"],
+  suisse: ["switzerland", "suisse", "schweiz", "سويسرا"],
+  tunisia: ["tunisia", "tunisie", "تونس"],
+  tunisie: ["tunisia", "tunisie", "تونس"],
+  greece: ["greece", "grece", "grèce", "اليونان"],
+  grece: ["greece", "grece", "grèce", "اليونان"],
 };
 
 const CITY_ALIASES: Record<string, string[]> = {
@@ -19,6 +27,26 @@ const CITY_ALIASES: Record<string, string[]> = {
   positano: ["positano", "amalfi", "بوسيتانو", "أمالفي"],
   algiers: ["algiers", "alger", "الجزائر", "الجزائر العاصمة"],
   alger: ["algiers", "alger", "الجزائر", "الجزائر العاصمة"],
+  oran: ["oran", "وهران"],
+  bejaia: ["bejaia", "béjaïa", "bougie", "بجاية"],
+  tikjda: ["tikjda", "تيكجدة"],
+  biskra: ["biskra", "بسكرة"],
+  taghit: ["taghit", "تاغيت"],
+  seville: ["seville", "séville", "sevilla", "إشبيلية"],
+  barcelone: ["barcelone", "barcelona", "برشلونة"],
+  barcelona: ["barcelone", "barcelona", "برشلونة"],
+  annecy: ["annecy", "أنسي"],
+  lyon: ["lyon", "ليون"],
+  biarritz: ["biarritz", "بياريتز"],
+  taghazout: ["taghazout", "تغازوت"],
+  djerba: ["djerba", "جربة"],
+  sousse: ["sousse", "سوسة"],
+  zermatt: ["zermatt", "زيرمات"],
+  "cortina d'ampezzo": ["cortina d'ampezzo", "cortina", "كورتينا دامبيدزو"],
+  cortina: ["cortina d'ampezzo", "cortina", "كورتينا"],
+  santorin: ["santorin", "santorini", "oia", "سانتوريني"],
+  santorini: ["santorin", "santorini", "oia", "سانتوريني"],
+  tenerife: ["tenerife", "ténérife", "تينيريفي"],
 };
 
 export function normalizeSearchText(value: string): string {

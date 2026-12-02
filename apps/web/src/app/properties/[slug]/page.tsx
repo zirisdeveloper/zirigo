@@ -63,6 +63,23 @@ export default function PropertyDetailPage({ params }: PageProps) {
   const [isFavorite, setIsFavorite] = useState(false);
   const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [mainImgSrc, setMainImgSrc] = useState<string>("");
+  const [homeHref, setHomeHref] = useState("/");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const lastUrl = sessionStorage.getItem("zirigo_last_catalog_url");
+      if (lastUrl && lastUrl.startsWith("/")) {
+        setHomeHref(lastUrl);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (property) {
+      setMainImgSrc(property.images?.[selectedImageIndex] || property.featuredImage || "");
+    }
+  }, [property, selectedImageIndex]);
 
   if (isLoading) {
     return (
@@ -102,7 +119,7 @@ export default function PropertyDetailPage({ params }: PageProps) {
       <div className={`container ${styles.detailContainer}`}>
         {/* Breadcrumb */}
         <nav className={styles.breadcrumb}>
-          <Link href="/">{t.home}</Link>
+          <Link href={homeHref}>{t.home}</Link>
           <ChevronRight size={14} className={isRTL ? "rtl-flip" : ""} />
           <span>{localized.country}</span>
           <ChevronRight size={14} className={isRTL ? "rtl-flip" : ""} />
@@ -163,9 +180,16 @@ export default function PropertyDetailPage({ params }: PageProps) {
         <div className={styles.galleryGrid}>
           <div className={styles.mainImageWrapper}>
             <img
-              src={property.images[selectedImageIndex] || property.featuredImage}
+              src={mainImgSrc || property.images[selectedImageIndex] || property.featuredImage}
               alt={property.title}
               className={styles.mainImage}
+              onError={() => {
+                const fallback =
+                  property.type === "complex"
+                    ? "/images/categories/complexes.svg"
+                    : `/images/categories/${property.type}s.jpg`;
+                setMainImgSrc(fallback);
+              }}
             />
           </div>
           <div className={styles.thumbnailsColumn}>
@@ -177,7 +201,17 @@ export default function PropertyDetailPage({ params }: PageProps) {
                   selectedImageIndex === idx ? styles.activeThumb : ""
                 }`}
               >
-                <img src={img} alt={`Thumbnail ${idx + 1}`} className={styles.thumbImage} />
+                <img
+                  src={img}
+                  alt={`Thumbnail ${idx + 1}`}
+                  className={styles.thumbImage}
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src =
+                      property.type === "complex"
+                        ? "/images/categories/complexes.svg"
+                        : `/images/categories/${property.type}s.jpg`;
+                  }}
+                />
               </button>
             ))}
           </div>

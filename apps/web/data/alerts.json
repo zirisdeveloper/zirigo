@@ -1,5 +1,18 @@
 [
   {
+    "id": "alert-1794814064763",
+    "userId": "usr-1794302681659",
+    "name": "villa france",
+    "query": "france",
+    "propertyType": "villa",
+    "minGuests": 1,
+    "amenities": [],
+    "frequency": "instant",
+    "channel": "in_app",
+    "isActive": true,
+    "createdAt": "2026-11-16T07:27:44.763Z"
+  },
+  {
     "id": "alert-1794751252164",
     "userId": "usr-1794302681659",
     "name": "complexe",

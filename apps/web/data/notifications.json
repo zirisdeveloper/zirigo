@@ -1,5 +1,19 @@
 [
   {
+    "id": "notif-1794814064775-7",
+    "userId": "usr-1794302681659",
+    "alertId": "alert-1794814064763",
+    "alertName": "villa france",
+    "propertyId": "prop-1",
+    "propertySlug": "villa-luminescence-cassis",
+    "propertyTitle": "Villa Luminescence & Infinity Pool",
+    "propertyCity": "Cassis, France",
+    "pricePerNight": 389,
+    "message": "1 hébergement(s) correspondent déjà à votre alerte « villa france », dont Villa Luminescence & Infinity Pool.",
+    "isRead": false,
+    "createdAt": "2026-11-16T07:27:44.775Z"
+  },
+  {
     "id": "notif-1794751252169-874",
     "userId": "usr-1794302681659",
     "alertId": "alert-1794751252164",

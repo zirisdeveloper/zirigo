@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { Navbar } from "../components/Navbar";
 import { AdAndCategoryStrip } from "../components/AdAndCategoryStrip";
 import { HeroSearch, SearchDateMode } from "../components/HeroSearch";
@@ -9,6 +10,7 @@ import { PropertyCard } from "../components/PropertyCard";
 import { CompareDrawer } from "../components/CompareDrawer";
 import { BookingModal } from "../components/BookingModal";
 import { Footer } from "../components/Footer";
+import { InFeedAdBanner } from "../components/InFeedAdBanner";
 import { PROPERTIES, getProperties } from "../lib/data";
 import { AvailabilityBlock, Property } from "../lib/types";
 import { useDisplaySettings } from "../lib/displaySettingsContext";
@@ -29,13 +31,27 @@ import {
   Plus,
   X,
   Star,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import styles from "./page.module.css";
 
-export default function HomePage() {
+function HomePageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
   const { t, ext, language, isRTL } = useI18n();
 
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
+  const validPropertyTypes = useMemo(
+    () => ["hotel", "apartment", "villa", "chalet", "resort", "dorm", "complex"],
+    []
+  );
+
+  const typeParam = searchParams.get("type");
+  const [selectedTypes, setSelectedTypes] = useState<string[]>(() => {
+    return typeParam && validPropertyTypes.includes(typeParam) ? [typeParam] : [];
+  });
+
   const [searchQuery, setSearchQuery] = useState("");
   const [dateMode, setDateMode] = useState<SearchDateMode>("fixed");
   const [searchDates, setSearchDates] = useState<{ checkIn: string; checkOut: string }>({
@@ -50,6 +66,14 @@ export default function HomePage() {
   const [sortBy, setSortBy] = useState<"popular" | "price_asc" | "price_desc" | "rating">("popular");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const { currency, setCurrency } = usePreferences();
+
+  // Pagination & Layout: 24 annonces par page (2 lots de 12 cards, séparés par un bandeau pub)
+  const ITEMS_PER_PAGE = 24;
+  const BATCH_SIZE = 12; // 4 lignes de 3 cards = 12 cards
+
+  // Source de vérité pour la pagination : paramètre URL `page`
+  const pageParam = parseInt(searchParams.get("page") || "1", 10);
+  const currentPage = !isNaN(pageParam) && pageParam > 0 ? pageParam : 1;
 
   // Dynamic properties, display settings & blocked date ranges loaded from store / API
   const [propertiesList, setPropertiesList] = useState<Property[]>(PROPERTIES);
@@ -92,17 +116,10 @@ export default function HomePage() {
 
     loadAvailabilitySnapshot(controller.signal);
 
-    const validPropertyTypes = ["hotel", "apartment", "villa", "chalet", "resort", "dorm", "complex"];
-
-    const params = new URLSearchParams(window.location.search);
-    const typeParam = params.get("type");
-    if (typeParam && validPropertyTypes.includes(typeParam)) {
-      setSelectedTypes([typeParam]);
-    }
-
     const handleSelectCategory = (event: Event) => {
-      const customEvent = event as CustomEvent<{ type?: string }>;
-      const type = customEvent.detail?.type;
+      const customEvent = event as CustomEvent<{ type?: string } | string>;
+      const rawDetail = customEvent.detail;
+      const type = typeof rawDetail === "string" ? rawDetail : rawDetail?.type;
       if (type && validPropertyTypes.includes(type)) {
         setSelectedTypes([type]);
         document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
@@ -114,7 +131,29 @@ export default function HomePage() {
       controller.abort();
       window.removeEventListener("zirigo:select-category", handleSelectCategory);
     };
-  }, []);
+  }, [validPropertyTypes]);
+
+  // Synchronisation des catégories avec le paramètre d'URL `type` (ex: navigation Navbar)
+  useEffect(() => {
+    if (typeParam && validPropertyTypes.includes(typeParam)) {
+      setSelectedTypes((prev) => {
+        if (prev.length === 1 && prev[0] === typeParam) return prev;
+        return [typeParam];
+      });
+    } else if (!typeParam) {
+      setSelectedTypes((prev) => (prev.length === 0 ? prev : []));
+    }
+  }, [typeParam, validPropertyTypes]);
+
+  // Mémoriser la dernière URL du catalogue dans sessionStorage pour le fil d'Ariane
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(
+        "zirigo_last_catalog_url",
+        window.location.pathname + window.location.search
+      );
+    }
+  }, [searchParams, pathname]);
 
   // Interaction State
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -187,6 +226,9 @@ export default function HomePage() {
     setSelectedCancellations([]);
     setMinRating(0);
     setShowMoreFilters(false);
+    if (searchParams.has("page") || searchParams.has("type")) {
+      router.replace(pathname, { scroll: false });
+    }
   };
 
   // Base properties matched by current search, categories & fixed-date availability
@@ -353,6 +395,93 @@ export default function HomePage() {
     selectedAmenities,
     sortBy,
   ]);
+
+  // Réinitialiser la pagination à la page 1 UNIQUEMENT lorsqu'un filtre est réellement modifié par l'utilisateur
+  const prevFiltersRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentFiltersSignature = JSON.stringify({
+      searchQuery,
+      selectedTypes: [...selectedTypes].sort(),
+      selectedAmenities: [...selectedAmenities].sort(),
+      selectedStars: [...selectedStars].sort(),
+      selectedCancellations: [...selectedCancellations].sort(),
+      minRating,
+      dateMode,
+      sortBy,
+    });
+
+    if (prevFiltersRef.current === null) {
+      // Premier montage : on initialise la référence des filtres actifs sans toucher à la page
+      prevFiltersRef.current = currentFiltersSignature;
+      return;
+    }
+
+    if (prevFiltersRef.current !== currentFiltersSignature) {
+      prevFiltersRef.current = currentFiltersSignature;
+
+      // Si l'utilisateur modifie activement un filtre et qu'un paramètre page est présent,
+      // on le retire pour afficher la page 1 des nouveaux résultats
+      if (searchParams.has("page")) {
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("page");
+        const qs = params.toString();
+        const targetUrl = qs ? `${pathname}?${qs}` : pathname;
+        router.replace(targetUrl, { scroll: false });
+      }
+    }
+  }, [
+    searchQuery,
+    selectedTypes,
+    selectedAmenities,
+    selectedStars,
+    selectedCancellations,
+    minRating,
+    dateMode,
+    sortBy,
+    searchParams,
+    pathname,
+    router,
+  ]);
+
+  // Découpage en 24 annonces par page (2 blocs de 12 cards avec pub au milieu)
+  const totalFilteredCount = filteredProperties.length;
+  const totalPages = Math.max(1, Math.ceil(totalFilteredCount / ITEMS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+  const currentBatchItems = useMemo(() => {
+    return filteredProperties.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredProperties, startIndex]);
+
+  // 1er lot : 4 lignes de 3 cards (jusqu'à 12 cards)
+  const firstCardsBatch = useMemo(() => {
+    return currentBatchItems.slice(0, BATCH_SIZE);
+  }, [currentBatchItems]);
+
+  // 2e lot : 4 lignes de 3 cards (jusqu'à 12 cards)
+  const secondCardsBatch = useMemo(() => {
+    return currentBatchItems.slice(BATCH_SIZE, BATCH_SIZE * 2);
+  }, [currentBatchItems]);
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages) return;
+
+    const params = new URLSearchParams(searchParams.toString());
+    if (newPage > 1) {
+      params.set("page", String(newPage));
+    } else {
+      params.delete("page");
+    }
+    const queryString = params.toString();
+    const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
+
+    // Inscrire la page dans l'historique du navigateur avec le routeur Next.js
+    router.push(targetUrl, { scroll: false });
+
+    const catalogEl = document.getElementById("catalog");
+    if (catalogEl) {
+      catalogEl.scrollIntoView({ behavior: "smooth" });
+    }
+  };
 
   const comparedProperties = useMemo(() => {
     return propertiesList.filter((p) => comparedIds.includes(p.id));
@@ -663,22 +792,125 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Properties Grid / List */}
+        {/* Properties Grid / List with Mid-Feed Ad Banner & Pagination */}
         {filteredProperties.length > 0 ? (
-          <div className={viewMode === "grid" ? styles.propertiesGrid : styles.propertiesList}>
-            {filteredProperties.map((prop) => (
-              <PropertyCard
-                key={prop.id}
-                property={prop}
-                currency={currency}
-                isFavorite={favorites.includes(prop.id)}
-                onToggleFavorite={handleToggleFavorite}
-                isCompared={comparedIds.includes(prop.id)}
-                onToggleCompare={handleToggleCompare}
-                onOpenBookingModal={setBookingProperty}
+          <>
+            {/* 1. Premier lot : 4 lignes de 3 cards (jusqu'à 12 cards) */}
+            <div className={viewMode === "grid" ? styles.propertiesGrid : styles.propertiesList}>
+              {firstCardsBatch.map((prop) => (
+                <PropertyCard
+                  key={prop.id}
+                  property={prop}
+                  currency={currency}
+                  isFavorite={favorites.includes(prop.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                  isCompared={comparedIds.includes(prop.id)}
+                  onToggleCompare={handleToggleCompare}
+                  onOpenBookingModal={setBookingProperty}
+                />
+              ))}
+            </div>
+
+            {/* 2. Bandeau publicitaire au milieu (pas très haut) */}
+            {displaySettings?.showAdsSection !== false && (
+              <InFeedAdBanner
+                currentCategory={selectedTypes.length === 1 ? selectedTypes[0] : undefined}
               />
-            ))}
-          </div>
+            )}
+
+            {/* 3. Deuxième lot : 4 lignes de 3 cards (jusqu'à 12 cards) */}
+            {secondCardsBatch.length > 0 && (
+              <div className={viewMode === "grid" ? styles.propertiesGrid : styles.propertiesList}>
+                {secondCardsBatch.map((prop) => (
+                  <PropertyCard
+                    key={prop.id}
+                    property={prop}
+                    currency={currency}
+                    isFavorite={favorites.includes(prop.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                    isCompared={comparedIds.includes(prop.id)}
+                    onToggleCompare={handleToggleCompare}
+                    onOpenBookingModal={setBookingProperty}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* 4. Barre de pagination en bas */}
+            {totalPages > 1 && (
+              <div className={styles.paginationWrapper} aria-label="Pagination">
+                <div className={styles.paginationInfo}>
+                  {language === "fr" && (
+                    <>
+                      Affichage de{" "}
+                      <span className={styles.paginationInfoStrong}>{startIndex + 1}</span> à{" "}
+                      <span className={styles.paginationInfoStrong}>
+                        {Math.min(startIndex + ITEMS_PER_PAGE, totalFilteredCount)}
+                      </span>{" "}
+                      sur <span className={styles.paginationInfoStrong}>{totalFilteredCount}</span> annonces
+                    </>
+                  )}
+                  {language === "en" && (
+                    <>
+                      Showing{" "}
+                      <span className={styles.paginationInfoStrong}>{startIndex + 1}</span> to{" "}
+                      <span className={styles.paginationInfoStrong}>
+                        {Math.min(startIndex + ITEMS_PER_PAGE, totalFilteredCount)}
+                      </span>{" "}
+                      of <span className={styles.paginationInfoStrong}>{totalFilteredCount}</span> stays
+                    </>
+                  )}
+                  {language === "ar" && (
+                    <>
+                      عرض{" "}
+                      <span className={styles.paginationInfoStrong}>{startIndex + 1}</span> إلى{" "}
+                      <span className={styles.paginationInfoStrong}>
+                        {Math.min(startIndex + ITEMS_PER_PAGE, totalFilteredCount)}
+                      </span>{" "}
+                      من أصل <span className={styles.paginationInfoStrong}>{totalFilteredCount}</span> إقامة
+                    </>
+                  )}
+                </div>
+
+                <div className={styles.paginationControls}>
+                  <button
+                    type="button"
+                    className={styles.pageArrowBtn}
+                    onClick={() => handlePageChange(safeCurrentPage - 1)}
+                    disabled={safeCurrentPage <= 1}
+                    aria-label="Page précédente"
+                  >
+                    <ChevronLeft size={16} />
+                    <span>{language === "fr" ? "Précédent" : language === "ar" ? "السابق" : "Previous"}</span>
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={`${styles.pageBtn} ${pageNum === safeCurrentPage ? styles.pageBtnActive : ""
+                        }`}
+                      onClick={() => handlePageChange(pageNum)}
+                      aria-current={pageNum === safeCurrentPage ? "page" : undefined}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    className={styles.pageArrowBtn}
+                    onClick={() => handlePageChange(safeCurrentPage + 1)}
+                    disabled={safeCurrentPage >= totalPages}
+                    aria-label="Page suivante"
+                  >
+                    <span>{language === "fr" ? "Suivant" : language === "ar" ? "التالي" : "Next"}</span>
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <div className={styles.emptyState}>
             <Building size={48} className={styles.emptyIcon} />
@@ -750,5 +982,13 @@ export default function HomePage() {
       {/* Footer */}
       <Footer />
     </main>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={null}>
+      <HomePageContent />
+    </Suspense>
   );
 }

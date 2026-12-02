@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Star, MapPin, Heart, Scale, Sparkles, ArrowRight, ShieldCheck } from "lucide-react";
@@ -41,6 +41,12 @@ export function PropertyCard({
   const highestRate = sortedRates[sortedRates.length - 1];
   const savings = highestRate.pricePerNight - bestRate.pricePerNight;
 
+  const [imgSrc, setImgSrc] = useState<string>(property.featuredImage);
+
+  useEffect(() => {
+    setImgSrc(property.featuredImage);
+  }, [property.featuredImage]);
+
   const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
     // If the click originated from an interactive element (button or link), let it handle its own event
     const target = e.target as HTMLElement | null;
@@ -70,10 +76,17 @@ export function PropertyCard({
       {/* Image Thumbnail Container */}
       <div className={styles.imageContainer}>
         <img
-          src={property.featuredImage}
+          src={imgSrc}
           alt={localized.title}
           className={styles.image}
           loading="lazy"
+          onError={() => {
+            const fallback =
+              property.type === "complex"
+                ? "/images/categories/complexes.svg"
+                : `/images/categories/${property.type}s.jpg`;
+            setImgSrc(fallback);
+          }}
         />
 
         {/* Top Badges */}
